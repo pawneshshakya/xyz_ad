@@ -11,7 +11,7 @@ export const useMatchPolling = (matchId: string, intervalMs: number = 5000) => {
     const fetchMatch = useCallback(async (silent = false) => {
         try {
             if (!silent) setLoading(true);
-            const res = await api.get(`/matches/${matchId}`);
+            const res = await api.get(`/admin/matches/${matchId}`);
             if (isActive.current) {
                 setData(res.data.data);
             }

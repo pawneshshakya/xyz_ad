@@ -890,7 +890,7 @@ export const CreateMatchScreen = ({ navigation, route }: any) => {
           response = await api.put(`/matches/${initialData._id}`, payload);
         } else {
           // Determine endpoint based on Tier
-          let endpoint = '/matches';
+          let endpoint = '/admin/create-standard-event';
           if (eventTier === 'SPONSORED') endpoint = '/admin/create-sponsored-event';
           else if (eventTier === 'PREMIUM') endpoint = '/admin/create-premium-event';
 

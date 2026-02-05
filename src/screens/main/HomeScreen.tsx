@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -7,11 +7,18 @@ import {
   TouchableOpacity,
   Dimensions,
   StatusBar,
+  TextInput,
+  Modal,
+  Switch,
+  Image,
+  Alert,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { MaterialIcons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import api from "../../services/api";
+import * as ImagePicker from "expo-image-picker";
 
 const { width } = Dimensions.get("window");
 
@@ -28,6 +35,79 @@ const COLORS = {
 export const HomeScreen = ({ navigation }: any) => {
   const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState("REVENUE");
+  const [stats, setStats] = useState<any>(null);
+  const [upcoming, setUpcoming] = useState<any[]>([]);
+  const [payouts, setPayouts] = useState<any[]>([]);
+  const [weekly, setWeekly] = useState<any>(null);
+
+  useEffect(() => {
+    const loadAdminData = async () => {
+      try {
+        const [statsRes, matchesRes, txRes, weeklyRes] = await Promise.all([
+          api.get("/admin/stats"),
+          api.get("/admin/matches"),
+          api.get("/admin/transactions"),
+          api.get("/admin/weekly-performance"),
+        ]);
+        setStats(statsRes.data.data || null);
+        setWeekly(weeklyRes.data.data || null);
+
+        const allMatches = matchesRes.data.data || [];
+        const upcomingMatches = allMatches.filter(
+          (m: any) => m.status === "OPEN",
+        );
+        setUpcoming(upcomingMatches.slice(0, 2));
+
+        const transactions = txRes.data.data || [];
+        const recentPayouts = transactions
+          .filter((t: any) => t.type === "WITHDRAW" || t.status === "PENDING")
+          .slice(0, 2);
+        setPayouts(recentPayouts);
+      } catch (e) { }
+    };
+
+    loadAdminData();
+  }, []);
+
+  const totalUsers = stats?.totalUsers ?? 0;
+  const totalMatches = stats?.totalMatches ?? 0;
+  const activeMatches = stats?.activeMatches ?? 0;
+  const totalWalletBalance = stats?.totalWalletBalance ?? 0;
+  const participationPct =
+    totalMatches > 0 ? Math.round((activeMatches / totalMatches) * 100) : 0;
+  const formatMoney = (val: number) => `₹ ${Number(val).toLocaleString()}`;
+  const labels = weekly?.labels || [
+    "MON",
+    "TUE",
+    "WED",
+    "THU",
+    "FRI",
+    "SAT",
+    "SUN",
+  ];
+  const series = weekly?.series || {
+    revenue: [],
+    userGrowth: [],
+    participation: [],
+  };
+  const trend = weekly?.trends || {
+    revenuePct: 0,
+    userGrowthPct: 0,
+    participationPct: 0,
+  };
+  const activeSeries =
+    activeTab === "REVENUE"
+      ? series.revenue
+      : activeTab === "USER GROWTH"
+        ? series.userGrowth
+        : series.participation;
+  const maxVal = Math.max(1, ...(activeSeries || [1]));
+  const trendValue =
+    activeTab === "REVENUE"
+      ? trend.revenuePct
+      : activeTab === "USER GROWTH"
+        ? trend.userGrowthPct
+        : trend.participationPct;
 
   return (
     <View style={styles.container}>
@@ -79,10 +159,18 @@ export const HomeScreen = ({ navigation }: any) => {
               {["REVENUE", "USER GROWTH", "PARTICIPATION"].map((tab) => (
                 <TouchableOpacity
                   key={tab}
-                  style={activeTab === tab ? styles.pillActive : styles.pillInactive}
+                  style={
+                    activeTab === tab ? styles.pillActive : styles.pillInactive
+                  }
                   onPress={() => setActiveTab(tab)}
                 >
-                  <Text style={activeTab === tab ? styles.pillTextActive : styles.pillTextInactive}>
+                  <Text
+                    style={
+                      activeTab === tab
+                        ? styles.pillTextActive
+                        : styles.pillTextInactive
+                    }
+                  >
                     {tab}
                   </Text>
                 </TouchableOpacity>
@@ -93,35 +181,86 @@ export const HomeScreen = ({ navigation }: any) => {
                 <Text style={styles.cardLabel}>WEEKLY PERFORMANCE</Text>
                 <View style={styles.revenueAmountWrapper}>
                   <Text style={styles.revenueAmount}>
-                    {activeTab === "REVENUE" ? "₹ 8,42,250" : activeTab === "USER GROWTH" ? "1,240" : "85%"}
-                    {activeTab === "REVENUE" && <Text style={styles.revenueDecimals}>.00</Text>}
+                    {activeTab === "REVENUE"
+                      ? formatMoney(totalWalletBalance)
+                      : activeTab === "USER GROWTH"
+                        ? totalUsers
+                        : `${participationPct}%`}
+                    {activeTab === "REVENUE" && (
+                      <Text style={styles.revenueDecimals}>.00</Text>
+                    )}
                   </Text>
                 </View>
               </View>
               <View style={styles.trendBadge}>
-                <MaterialIcons name="trending-up" size={12} color={COLORS.success} />
-                <Text style={styles.trendText}>+12.5%</Text>
+                <MaterialIcons
+                  name={trendValue >= 0 ? "trending-up" : "trending-down"}
+                  size={12}
+                  color={trendValue >= 0 ? COLORS.success : COLORS.danger}
+                />
+                <Text
+                  style={[
+                    styles.trendText,
+                    trendValue < 0 && { color: COLORS.danger },
+                  ]}
+                >
+                  {trendValue >= 0 ? "+" : ""}
+                  {trendValue}%
+                </Text>
               </View>
             </View>
 
             {/* Chart */}
             <View style={styles.chartContainer}>
-              <View style={[styles.chartBar, { height: "45%", backgroundColor: "rgba(255,255,255,0.05)" }]} />
-              <View style={[styles.chartBar, { height: "65%", backgroundColor: "rgba(255,255,255,0.05)" }]} />
-              <View style={[styles.chartBar, { height: "35%", backgroundColor: "rgba(244,123,37,0.4)" }]} />
-              <View style={[styles.chartBar, { height: "85%", backgroundColor: "rgba(244,123,37,0.6)" }]} />
-              <View style={[styles.chartBar, { height: "55%", backgroundColor: COLORS.primary, shadowColor: COLORS.primary, shadowRadius: 10, shadowOpacity: 0.5 }]} />
-              <View style={[styles.chartBar, { height: "95%", backgroundColor: "rgba(244,123,37,0.8)" }]} />
-              <View style={[styles.chartBar, { height: "50%", backgroundColor: "rgba(255,255,255,0.1)" }]} />
+              {(activeSeries && activeSeries.length > 0
+                ? activeSeries
+                : [0, 0, 0, 0, 0, 0, 0]
+              ).map((val: number, idx: number) => {
+                const heightPct = `${Math.max(10, Math.round((val / maxVal) * 100))}%`;
+                const isPeak = val === maxVal;
+                const barColor = isPeak
+                  ? COLORS.primary
+                  : "rgba(244,123,37,0.4)";
+                return (
+                  <View
+                    key={`bar-${idx}`}
+                    style={[
+                      styles.chartBar,
+                      {
+                        height: heightPct,
+                        backgroundColor: barColor,
+                        shadowColor: isPeak ? COLORS.primary : undefined,
+                        shadowRadius: isPeak ? 10 : 0,
+                        shadowOpacity: isPeak ? 0.5 : 0,
+                      },
+                    ]}
+                  />
+                );
+              })}
             </View>
 
             {/* Days Labels */}
             <View style={styles.daysRow}>
-              {['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((day, index) => (
-                <View key={day} style={styles.dayItem}>
-                  <Text style={[styles.dayText, index === 4 && styles.activeDayText]}>{day}</Text>
-                </View>
-              ))}
+              {labels.map((day: string, index: number) => {
+                const dayLabel =
+                  day.length > 3
+                    ? new Date(day)
+                      .toLocaleDateString("en-US", { weekday: "short" })
+                      .toUpperCase()
+                    : day;
+                return (
+                  <View key={day} style={styles.dayItem}>
+                    <Text
+                      style={[
+                        styles.dayText,
+                        index === labels.length - 1 && styles.activeDayText,
+                      ]}
+                    >
+                      {dayLabel}
+                    </Text>
+                  </View>
+                );
+              })}
             </View>
           </LinearGradient>
         </View>
@@ -130,32 +269,79 @@ export const HomeScreen = ({ navigation }: any) => {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>QUICK MANAGEMENT</Text>
           <View style={styles.quickActionsGrid}>
-            <TouchableOpacity style={styles.actionButton} onPress={() => navigation.navigate("CreateMatch")}>
-              <View style={[styles.actionIconCircle, { backgroundColor: "rgba(244,123,37,0.1)" }]}>
-                <MaterialIcons name="add-task" size={24} color={COLORS.primary} />
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => navigation.navigate("CreateMatch")}
+            >
+              <View
+                style={[
+                  styles.actionIconCircle,
+                  { backgroundColor: "rgba(244,123,37,0.1)" },
+                ]}
+              >
+                <MaterialIcons
+                  name="add-task"
+                  size={24}
+                  color={COLORS.primary}
+                />
               </View>
               <Text style={styles.actionButtonText}>NEW EVENT</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={[styles.actionButton, { borderColor: "rgba(255,255,255,0.05)" }]}>
-              <View style={[styles.actionIconCircle, { backgroundColor: "rgba(37,99,235,0.1)" }]}>
-                <MaterialIcons name="person-add" size={24} color={COLORS.accentBlue} />
+            <TouchableOpacity
+              style={[
+                styles.actionButton,
+                { borderColor: "rgba(255,255,255,0.05)" },
+              ]}
+            >
+              <View
+                style={[
+                  styles.actionIconCircle,
+                  { backgroundColor: "rgba(37,99,235,0.1)" },
+                ]}
+              >
+                <MaterialIcons
+                  name="person-add"
+                  size={24}
+                  color={COLORS.accentBlue}
+                />
               </View>
               <Text style={styles.actionButtonText}>ADD USER</Text>
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.actionButton}>
-              <View style={[styles.actionIconCircle, { backgroundColor: "rgba(34,197,94,0.1)" }]}>
-                <MaterialIcons name="payments" size={24} color={COLORS.success} />
+              <View
+                style={[
+                  styles.actionIconCircle,
+                  { backgroundColor: "rgba(34,197,94,0.1)" },
+                ]}
+              >
+                <MaterialIcons
+                  name="payments"
+                  size={24}
+                  color={COLORS.success}
+                />
               </View>
               <Text style={styles.actionButtonText}>PAYOUTS</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionButton}>
-              <View style={[styles.actionIconCircle, { backgroundColor: "rgba(239,68,68,0.1)" }]}>
-                <MaterialIcons name="campaign" size={24} color={COLORS.danger} />
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => navigation.navigate("PromoBanner")}
+            >
+              <View
+                style={[
+                  styles.actionIconCircle,
+                  { backgroundColor: "rgba(239,68,68,0.1)" },
+                ]}
+              >
+                <MaterialIcons
+                  name="campaign"
+                  size={24}
+                  color={COLORS.danger}
+                />
               </View>
-              <Text style={styles.actionButtonText}>BROADCAST</Text>
+              <Text style={styles.actionButtonText}>PROMO BANNER</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -170,12 +356,16 @@ export const HomeScreen = ({ navigation }: any) => {
             <View style={styles.analyticsGrid}>
               <View style={styles.analyticsItem}>
                 <Text style={styles.analyticsLabel}>TOTAL REG.</Text>
-                <Text style={styles.analyticsValue}>48,209</Text>
+                <Text style={styles.analyticsValue}>{totalUsers}</Text>
               </View>
-              <View style={[styles.analyticsItem, { overflow: 'hidden' }]}>
+              <View style={[styles.analyticsItem, { overflow: "hidden" }]}>
                 <View style={styles.analyticsBlur} />
                 <Text style={styles.analyticsLabel}>ACTIVE NOW</Text>
-                <Text style={[styles.analyticsValue, { color: COLORS.primary }]}>12,440</Text>
+                <Text
+                  style={[styles.analyticsValue, { color: COLORS.primary }]}
+                >
+                  {activeMatches}
+                </Text>
               </View>
             </View>
           </View>
@@ -191,37 +381,80 @@ export const HomeScreen = ({ navigation }: any) => {
           </View>
 
           <View style={styles.listContainer}>
-            <View style={styles.listItem}>
-              <View style={styles.listLeft}>
-                <View style={[styles.listIconBox, { backgroundColor: "rgba(244,123,37,0.2)" }]}>
-                  <MaterialIcons name="sports-esports" size={24} color={COLORS.primary} />
+            {upcoming.length > 0 ? (
+              upcoming.map((m, idx) => (
+                <View key={m._id || idx} style={styles.listItem}>
+                  <View style={styles.listLeft}>
+                    <View
+                      style={[
+                        styles.listIconBox,
+                        {
+                          backgroundColor:
+                            idx % 2 === 0
+                              ? "rgba(244,123,37,0.2)"
+                              : "rgba(37,99,235,0.2)",
+                        },
+                      ]}
+                    >
+                      <MaterialIcons
+                        name="sports-esports"
+                        size={24}
+                        color={
+                          idx % 2 === 0 ? COLORS.primary : COLORS.accentBlue
+                        }
+                      />
+                    </View>
+                    <View>
+                      <Text style={styles.listItemTitle}>{m.title}</Text>
+                      <View style={styles.listItemSubtitleRow}>
+                        <Text
+                          style={[
+                            styles.listItemSubtitle,
+                            { color: COLORS.success },
+                          ]}
+                        >
+                          REGISTRATION OPEN
+                        </Text>
+                        <Text style={styles.bullet}>•</Text>
+                        <Text
+                          style={[
+                            styles.listItemSubtitle,
+                            { color: COLORS.primary },
+                          ]}
+                        >
+                          ₹ {Number(m.prize_pool || 0).toLocaleString()}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
                 </View>
-                <View>
-                  <Text style={styles.listItemTitle}>Elite Pro League</Text>
-                  <View style={styles.listItemSubtitleRow}>
-                    <Text style={[styles.listItemSubtitle, { color: COLORS.success }]}>REGISTRATION OPEN</Text>
-                    <Text style={styles.bullet}>•</Text>
-                    <Text style={[styles.listItemSubtitle, { color: COLORS.primary }]}>₹ 5,00,000</Text>
+              ))
+            ) : (
+              <View style={styles.listItem}>
+                <View style={styles.listLeft}>
+                  <View
+                    style={[
+                      styles.listIconBox,
+                      { backgroundColor: "rgba(244,123,37,0.2)" },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name="sports-esports"
+                      size={24}
+                      color={COLORS.primary}
+                    />
+                  </View>
+                  <View>
+                    <Text style={styles.listItemTitle}>No upcoming events</Text>
+                    <View style={styles.listItemSubtitleRow}>
+                      <Text style={styles.listItemSubtitle}>
+                        CHECK BACK SOON
+                      </Text>
+                    </View>
                   </View>
                 </View>
               </View>
-            </View>
-
-            <View style={styles.listItem}>
-              <View style={styles.listLeft}>
-                <View style={[styles.listIconBox, { backgroundColor: "rgba(37,99,235,0.2)" }]}>
-                  <MaterialIcons name="military-tech" size={24} color={COLORS.accentBlue} />
-                </View>
-                <View>
-                  <Text style={styles.listItemTitle}>Shadow Strikers III</Text>
-                  <View style={styles.listItemSubtitleRow}>
-                    <Text style={styles.listItemSubtitle}>STARTS IN 4H</Text>
-                    <Text style={styles.bullet}>•</Text>
-                    <Text style={[styles.listItemSubtitle, { color: COLORS.primary }]}>₹ 1,20,000</Text>
-                  </View>
-                </View>
-              </View>
-            </View>
+            )}
           </View>
         </View>
 
@@ -229,53 +462,77 @@ export const HomeScreen = ({ navigation }: any) => {
         <View style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>RECENT PAYOUTS</Text>
-            <Text style={[styles.viewAllText, { color: COLORS.danger }]}>5 PENDING</Text>
+            <Text style={[styles.viewAllText, { color: COLORS.danger }]}>
+              5 PENDING
+            </Text>
           </View>
 
           <View style={styles.listContainer}>
-            <View style={styles.listItem}>
-              <View style={styles.listLeft}>
-                <View style={styles.avatarCircle}>
-                  <LinearGradient colors={['#374151', '#111827']} style={styles.avatarGradient}>
-                    <Text style={styles.avatarText}>JD</Text>
-                  </LinearGradient>
+            {payouts.length > 0 ? (
+              payouts.map((p, idx) => {
+                const name =
+                  p.user_id?.username || p.user_id?.email || "Unknown";
+                const initials = name
+                  .split(" ")
+                  .map((s: string) => s[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase();
+                return (
+                  <View key={p._id || idx} style={styles.listItem}>
+                    <View style={styles.listLeft}>
+                      <View style={styles.avatarCircle}>
+                        <LinearGradient
+                          colors={["#374151", "#111827"]}
+                          style={styles.avatarGradient}
+                        >
+                          <Text style={styles.avatarText}>{initials}</Text>
+                        </LinearGradient>
+                      </View>
+                      <View>
+                        <Text style={styles.listItemTitle}>{name}</Text>
+                        <Text style={styles.listItemSubtitle}>
+                          {p.type || "WITHDRAW"} • {p.status || "PENDING"}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={styles.listRight}>
+                      <Text style={styles.amountText}>
+                        ₹ {Number(p.amount || 0).toLocaleString()}
+                      </Text>
+                      <TouchableOpacity>
+                        <Text style={styles.approveText}>APPROVE</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })
+            ) : (
+              <View style={styles.listItem}>
+                <View style={styles.listLeft}>
+                  <View style={styles.avatarCircle}>
+                    <LinearGradient
+                      colors={["#374151", "#111827"]}
+                      style={styles.avatarGradient}
+                    >
+                      <Text style={styles.avatarText}>--</Text>
+                    </LinearGradient>
+                  </View>
+                  <View>
+                    <Text style={styles.listItemTitle}>No payouts</Text>
+                    <Text style={styles.listItemSubtitle}>ALL CAUGHT UP</Text>
+                  </View>
                 </View>
-                <View>
-                  <Text style={styles.listItemTitle}>John Doe</Text>
-                  <Text style={styles.listItemSubtitle}>UPI TRANSFER • 5M AGO</Text>
+                <View style={styles.listRight}>
+                  <Text style={styles.amountText}>₹ 0</Text>
                 </View>
               </View>
-              <View style={styles.listRight}>
-                <Text style={styles.amountText}>₹ 12,500</Text>
-                <TouchableOpacity>
-                  <Text style={styles.approveText}>APPROVE</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View style={styles.listItem}>
-              <View style={styles.listLeft}>
-                <View style={styles.avatarCircle}>
-                  <LinearGradient colors={['#374151', '#111827']} style={styles.avatarGradient}>
-                    <Text style={styles.avatarText}>AS</Text>
-                  </LinearGradient>
-                </View>
-                <View>
-                  <Text style={styles.listItemTitle}>A. Singh</Text>
-                  <Text style={styles.listItemSubtitle}>BANK • 12M AGO</Text>
-                </View>
-              </View>
-              <View style={styles.listRight}>
-                <Text style={styles.amountText}>₹ 4,200</Text>
-                <TouchableOpacity>
-                  <Text style={styles.approveText}>APPROVE</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
+            )}
           </View>
         </View>
-
       </ScrollView>
+
+
     </View>
   );
 };
@@ -287,17 +544,17 @@ const styles = StyleSheet.create({
   },
   backgroundBlobs: {
     ...StyleSheet.absoluteFillObject,
-    overflow: 'hidden',
+    overflow: "hidden",
     zIndex: -1,
   },
   blobTop: {
-    position: 'absolute',
-    top: '-5%',
-    right: '-10%',
+    position: "absolute",
+    top: "-5%",
+    right: "-10%",
     width: 320,
     height: 320,
     borderRadius: 160,
-    backgroundColor: 'rgba(244,123,37,0.3)',
+    backgroundColor: "rgba(244,123,37,0.3)",
     opacity: 0.6,
     transform: [{ scale: 1.2 }],
     shadowColor: COLORS.primary,
@@ -305,13 +562,13 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.5,
   },
   blobBottom: {
-    position: 'absolute',
-    bottom: '20%',
-    left: '-20%',
+    position: "absolute",
+    bottom: "20%",
+    left: "-20%",
     width: 240,
     height: 240,
     borderRadius: 120,
-    backgroundColor: 'rgba(37,99,235,0.2)',
+    backgroundColor: "rgba(37,99,235,0.2)",
     opacity: 0.6,
     transform: [{ scale: 1.2 }],
     shadowColor: COLORS.accentBlue,
@@ -379,21 +636,21 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   pillContainer: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    flexDirection: "row",
+    backgroundColor: "rgba(0,0,0,0.4)",
     padding: 4,
     borderRadius: 100,
     marginBottom: 24,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)'
+    borderColor: "rgba(255,255,255,0.05)",
   },
   pillActive: {
     flex: 1,
     backgroundColor: COLORS.primary,
     paddingVertical: 8,
     borderRadius: 100,
-    alignItems: 'center',
-    shadowColor: '#000',
+    alignItems: "center",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 4,
@@ -402,17 +659,17 @@ const styles = StyleSheet.create({
   pillInactive: {
     flex: 1,
     paddingVertical: 8,
-    alignItems: 'center',
+    alignItems: "center",
   },
   pillTextActive: {
     fontSize: 9,
-    fontWeight: 'bold',
-    color: 'white',
+    fontWeight: "bold",
+    color: "white",
   },
   pillTextInactive: {
     fontSize: 9,
-    fontWeight: 'bold',
-    color: 'rgba(255,255,255,0.4)',
+    fontWeight: "bold",
+    color: "rgba(255,255,255,0.4)",
   },
   revenueHeader: {
     flexDirection: "row",
@@ -469,7 +726,7 @@ const styles = StyleSheet.create({
     flex: 1,
     borderTopLeftRadius: 8,
     borderTopRightRadius: 8,
-    width: '100%',
+    width: "100%",
   },
   daysRow: {
     flexDirection: "row",
@@ -480,7 +737,7 @@ const styles = StyleSheet.create({
   },
   dayItem: {
     flex: 1,
-    alignItems: 'center',
+    alignItems: "center",
   },
   dayText: {
     fontSize: 8,
@@ -529,10 +786,91 @@ const styles = StyleSheet.create({
     textAlign: "center",
     textTransform: "uppercase",
   },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "flex-end",
+  },
+  modalCard: {
+    backgroundColor: "#1a1a1a",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  modalTitle: {
+    color: "white",
+    fontSize: 16,
+    fontWeight: "bold",
+  },
+  input: {
+    backgroundColor: "#0f0f0f",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    borderRadius: 12,
+    height: 44,
+    paddingHorizontal: 12,
+    color: "white",
+    marginBottom: 10,
+  },
+  switchRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
+  switchLabel: {
+    color: "white",
+    fontSize: 12,
+    fontWeight: "bold",
+  },
+  uploadRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 10,
+  },
+  preview: {
+    width: "100%",
+    height: 140,
+    borderRadius: 12,
+    marginBottom: 10,
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 6,
+  },
+  primaryBtn: {
+    flex: 1,
+    backgroundColor: COLORS.primary,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  secondaryBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.1)",
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+  btnText: {
+    color: "white",
+    fontWeight: "bold",
+    fontSize: 12,
+  },
   sectionCard: {
     backgroundColor: COLORS.cardDark,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: "rgba(255,255,255,0.05)",
     borderRadius: 24,
     padding: 20,
   },
@@ -545,42 +883,42 @@ const styles = StyleSheet.create({
   },
   liveSyncText: {
     fontSize: 10,
-    fontWeight: 'bold',
+    fontWeight: "bold",
     color: COLORS.primary,
   },
   analyticsGrid: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 16,
     marginTop: 16,
   },
   analyticsItem: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: "rgba(255,255,255,0.05)",
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: "rgba(255,255,255,0.05)",
   },
   analyticsLabel: {
     fontSize: 10,
-    fontWeight: 'bold',
-    color: 'rgba(255,255,255,0.4)',
-    textTransform: 'uppercase',
+    fontWeight: "bold",
+    color: "rgba(255,255,255,0.4)",
+    textTransform: "uppercase",
     marginBottom: 4,
   },
   analyticsValue: {
     fontSize: 24,
-    fontWeight: '900',
-    fontStyle: 'italic',
-    color: 'white',
+    fontWeight: "900",
+    fontStyle: "italic",
+    color: "white",
   },
   analyticsBlur: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     right: 0,
     width: 64,
     height: 64,
-    backgroundColor: 'rgba(244,123,37,0.1)',
+    backgroundColor: "rgba(244,123,37,0.1)",
     borderRadius: 32,
     transform: [{ scale: 1.5 }],
   },
@@ -602,79 +940,78 @@ const styles = StyleSheet.create({
   listItem: {
     backgroundColor: COLORS.cardDark,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: "rgba(255,255,255,0.05)",
     borderRadius: 16,
     padding: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
   listLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 12,
   },
   listIconBox: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   listItemTitle: {
     fontSize: 14,
-    fontWeight: 'bold',
-    color: 'white',
+    fontWeight: "bold",
+    color: "white",
     marginBottom: 2,
   },
   listItemSubtitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
   },
   listItemSubtitle: {
     fontSize: 10,
-    fontWeight: 'bold',
-    color: 'rgba(255,255,255,0.4)',
-    textTransform: 'uppercase',
+    fontWeight: "bold",
+    color: "rgba(255,255,255,0.4)",
+    textTransform: "uppercase",
   },
   bullet: {
     fontSize: 10,
-    color: 'rgba(255,255,255,0.4)',
+    color: "rgba(255,255,255,0.4)",
   },
   avatarCircle: {
     width: 40,
     height: 40,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    overflow: 'hidden',
+    borderColor: "rgba(255,255,255,0.1)",
+    overflow: "hidden",
   },
   avatarGradient: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   avatarText: {
     fontSize: 10,
-    fontWeight: 'bold',
-    color: 'white',
+    fontWeight: "bold",
+    color: "white",
   },
   listRight: {
-    alignItems: 'flex-end',
+    alignItems: "flex-end",
   },
   amountText: {
     fontSize: 14,
-    fontWeight: '900',
-    fontStyle: 'italic',
-    color: 'white',
+    fontWeight: "900",
+    fontStyle: "italic",
+    color: "white",
     marginBottom: 4,
   },
   approveText: {
     fontSize: 10,
-    fontWeight: 'bold',
+    fontWeight: "bold",
     color: COLORS.primary,
-    textDecorationLine: 'underline',
+    textDecorationLine: "underline",
   },
 });
-

@@ -30,7 +30,7 @@ export const MatchesListScreen = ({ navigation }: any) => {
 
   const fetchMatches = async () => {
     try {
-      const res = await api.get('/matches');
+      const res = await api.get('/admin/matches');
       setMatches(res.data.data || res.data); // Handle potential response structure diffs
     } catch (err) {
       console.error("Failed to fetch matches", err);

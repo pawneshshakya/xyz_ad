@@ -10,7 +10,6 @@ import { LoginScreen } from '../screens/auth/LoginScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
 import { ForgotPasswordScreen } from '../screens/auth/ForgotPasswordScreen';
 import { HomeScreen } from '../screens/main/HomeScreen';
-
 import { WalletContainer } from '../screens/main/WalletContainer';
 import { MatchDetailScreen } from '../screens/main/MatchDetailScreen';
 import { EventsScreen } from '../screens/main/EventsScreen';
@@ -45,6 +44,7 @@ import { UploadScreenshotScreen } from '../screens/main/UploadScreenshotScreen';
 import { MediatorDashboardScreen } from '../screens/main/MediatorDashboardScreen';
 import { MyEventsScreen } from '../screens/main/MyEventsScreen';
 import { UserProfileScreen } from '../screens/main/UserProfileScreen';
+import { PromoBannerScreen } from '../screens/main/PromoBannerScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -129,6 +129,7 @@ export const AppNavigator = () => {
                         <Stack.Screen name="UploadScreenshot" component={UploadScreenshotScreen} options={{ headerShown: false }} />
                         <Stack.Screen name="MediatorDashboard" component={MediatorDashboardScreen} options={{ headerShown: false }} />
                         <Stack.Screen name="UserProfile" component={UserProfileScreen} options={{ headerShown: false }} />
+                        <Stack.Screen name="PromoBanner" component={PromoBannerScreen} options={{ headerShown: false }} />
                     </>
                 ) : (
                     <>

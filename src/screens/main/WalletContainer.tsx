@@ -1,43 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { useAuth } from '../../context/AuthContext';
 import { WalletScreen } from './WalletScreen';
-import { CreateWalletScreen } from './CreateWalletScreen';
 import api from '../../services/api';
 
 export const WalletContainer = ({ navigation }: any) => {
-    const { authData } = useAuth();
     const [checking, setChecking] = useState(true);
-    const [hasWallet, setHasWallet] = useState(false);
 
     useEffect(() => {
-        checkWalletStatus();
+        checkAdminAccess();
     }, []);
 
-    const checkWalletStatus = async () => {
+    const checkAdminAccess = async () => {
         try {
-            // First check if user has is_wallet_initialized flag
-            if (authData?.is_wallet_initialized) {
-                setHasWallet(true);
-            } else {
-                // Double-check by trying to fetch wallet
-                const res = await api.get('/wallet/my');
-                if (res.data.data) {
-                    setHasWallet(true);
-                } else {
-                    setHasWallet(false);
-                }
-            }
+            await api.get('/admin/wallets');
         } catch (err) {
-            // If wallet fetch fails, user needs to create wallet
-            setHasWallet(false);
         } finally {
             setChecking(false);
         }
-    };
-
-    const handleWalletCreated = () => {
-        setHasWallet(true);
     };
 
     if (checking) {
@@ -46,10 +25,6 @@ export const WalletContainer = ({ navigation }: any) => {
                 <ActivityIndicator size="large" color="#f47b25" />
             </View>
         );
-    }
-
-    if (!hasWallet) {
-        return <CreateWalletScreen navigation={navigation} onWalletCreated={handleWalletCreated} />;
     }
 
     return <WalletScreen navigation={navigation} />;

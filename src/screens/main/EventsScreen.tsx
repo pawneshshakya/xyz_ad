@@ -65,7 +65,7 @@ export const EventsScreen = ({ navigation }: any) => {
         params.latitude = location.latitude;
         params.longitude = location.longitude;
       }
-      const response = await api.get('matches', { params }); // Defaults to all matches
+      const response = await api.get('/admin/matches', { params }); // Defaults to all matches
       if (response.data.success) {
         setMatches(response.data.data);
       }

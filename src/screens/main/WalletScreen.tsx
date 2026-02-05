@@ -1,10 +1,31 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialIcons } from '@expo/vector-icons';
+import api from '../../services/api';
 
 export const WalletScreen = ({ navigation }: any) => {
     const insets = useSafeAreaInsets();
+    const [walletsCount, setWalletsCount] = useState(0);
+    const [totalBalance, setTotalBalance] = useState(0);
+    const [pendingWithdrawals, setPendingWithdrawals] = useState(0);
+
+    useEffect(() => {
+        const loadAdminWalletData = async () => {
+            try {
+                const [statsRes, walletsRes, txRes] = await Promise.all([
+                    api.get('/admin/stats'),
+                    api.get('/admin/wallets'),
+                    api.get('/admin/transactions', { params: { status: 'PENDING' } }),
+                ]);
+                setTotalBalance(statsRes.data.data?.totalWalletBalance || 0);
+                setWalletsCount((walletsRes.data.data || []).length);
+                setPendingWithdrawals((txRes.data.data || []).filter((t: any) => t.type === 'WITHDRAW').length);
+            } catch (e) {
+            }
+        };
+        loadAdminWalletData();
+    }, []);
 
     return (
         <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -15,8 +36,10 @@ export const WalletScreen = ({ navigation }: any) => {
                 <Text style={styles.title}>Wallet</Text>
             </View>
             <View style={styles.content}>
-                <Text style={styles.text}>Wallet Screen Restored</Text>
-                <Text style={styles.subtext}>Original content was lost during cleanup. This is a placeholder.</Text>
+                <Text style={styles.text}>Admin Wallet Overview</Text>
+                <Text style={styles.subtext}>Total Wallets: {walletsCount}</Text>
+                <Text style={styles.subtext}>System Balance: ₹ {Number(totalBalance).toLocaleString()}</Text>
+                <Text style={styles.subtext}>Pending Withdrawals: {pendingWithdrawals}</Text>
             </View>
         </View>
     );

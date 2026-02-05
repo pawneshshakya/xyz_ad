@@ -73,7 +73,7 @@ export const MatchDetailScreen = ({ route, navigation }: any) => {
       {
         text: "Delete", style: "destructive", onPress: async () => {
           try {
-            await api.delete('/matches/' + match._id);
+            await api.delete('/admin/matches/' + match._id, { params: { force: "true" } });
             navigation.goBack();
           } catch (e: any) { Alert.alert("Error", e.response?.data?.message || e.message); }
         }
@@ -83,7 +83,7 @@ export const MatchDetailScreen = ({ route, navigation }: any) => {
 
   const handlePublish = async () => {
     try {
-      await api.put('/matches/' + match._id, { isPublished: true });
+      await api.put('/admin/matches/' + match._id, { isPublished: true, forceUpdate: true });
       Alert.alert("Success", "Match is now live!");
       fetchMatch();
     } catch (e: any) { Alert.alert("Error", e.response?.data?.message || e.message); }
